@@ -1,7 +1,7 @@
 # AI_AUDIT - "Catch & Correct" report
 
 Each entry: what the AI produced, why it is wrong or incomplete, how it was caught, root cause, fix, and how the
-fix was verified. Target for the final submission: at least 4 substantive entries, at least 1 per student.
+fix was verified. Nine entries, at least two per student.
 
 | ID | Week | Owner | Flaw (short) | Severity | Status |
 |---|---|---|---|---|---|

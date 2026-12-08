@@ -18,7 +18,7 @@
 AI output is treated as a draft. Every statistical claim in the report is re-computed by a notebook cell; every
 flaw found in an AI output is logged in `AI_AUDIT.md`. Trivial lookups (syntax, LaTeX errors) are not logged.
 
-Entry format: date, author, tool, decision at stake, prompt (verbatim), what it constrained, what the AI
+Entry format: run date, owner, tool, decision at stake, prompt, what it constrained, what the AI
 returned, what we verified, decision taken.
 
 ---

@@ -29,7 +29,7 @@ hyperparameter and library call in it at the oral defense, and authors at least 
 | 3 | Raphael Delavictoire | Week 3 report (LaTeX); consistency review of the weekly reports (AI_AUDIT A5); re-execution of the three notebooks |
 | 4 | Mohamed Diawara | Seven robustness checks (adversarial validation, duplicates, missing values, stellar-derived features, covariate shift, siblings and multiplicity, 2017 columns only); final report (LaTeX) |
 | 4 | Dorian Courcelle | Interpretation: SHAP values and permutation importance; error analysis by slice; label-noise analysis on the 2017 false positives |
-| 4 | Marc Chen | Export of the interface data (honest out-of-fold scores, SHAP drivers); 3D interface (`interface/template.html`) and its demonstration at the oral; review of the M4 code |
+| 4 | Marc Chen | Export of the interface data (out-of-fold scores, SHAP drivers); 3D interface (`interface/template.html`) and its demonstration at the oral; review of the M4 code |
 | 4 | Raphael Delavictoire | Single evaluation on the test stars with star bootstrap and paired comparisons; calibration and 99 %-precision threshold; time-travel validation; AI_AUDIT A9 |
 
 ## Requirement tracker (final submission)
