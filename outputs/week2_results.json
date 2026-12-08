@@ -1,0 +1,300 @@
+{
+ "provenance": {
+  "koi_cumulative_2017.csv": "871318df3ee31648eee1f976365f28d2",
+  "koi_cumulative_later.csv": "d50f2b1d2b3b1ff57b07a8dff1d79c95"
+ },
+ "data": {
+  "n_koi": 9564,
+  "n_stars": 8214,
+  "disp_t0": {
+   "FALSE POSITIVE": 5023,
+   "CONFIRMED": 2293,
+   "CANDIDATE": 2248
+  }
+ },
+ "audit": {
+  "identifier": 7,
+  "vetting output (target leakage)": 12,
+  "pipeline provenance": 7,
+  "sky position (follow-up bias, no physics)": 2,
+  "exact duplicate": 1,
+  "100% missing": 19,
+  "raw_features_kept": 95
+ },
+ "features": {
+  "n_total": 106,
+  "by_family": {
+   "transit fit": 36,
+   "centroid": 25,
+   "stellar": 19,
+   "engineered": 11,
+   "photometry": 8,
+   "signal statistics": 5,
+   "multiplicity": 2
+  }
+ },
+ "task": {
+  "n_labelled": 7316,
+  "n_pos": 2293,
+  "n_neg": 5023,
+  "pos_rate": 0.31342263531984693,
+  "n_candidates": 2248,
+  "n_stars_labelled": 6455
+ },
+ "split": {
+  "n_dev": 5852,
+  "n_test": 1464,
+  "stars_dev": 5163,
+  "stars_test": 1292,
+  "pos_dev": 0.3133971291866029,
+  "pos_test": 0.3135245901639344
+ },
+ "eda": {
+  "max_missing_pct": 15.788373065662903,
+  "median_missing_pct": 4.746967795901297,
+  "rows_with_any_nan_pct": 32.03680468423254,
+  "confirmed_rate_by_multiplicity": {
+   "1": 0.17923691215616683,
+   "2": 0.6470588235294118,
+   "3": 0.9141104294478528,
+   "4": 0.8670520231213873,
+   "5": 0.9210526315789473
+  },
+  "dev_rows_any_missing": {
+   "n": 1936,
+   "planet_rate": 0.09090909090909091,
+   "planet_rate_complete": 0.42339121552604697
+  },
+  "n_pairs_corr_gt_0.95": 54,
+  "n_features_in_a_0.95_pair": 51
+ },
+ "baselines": {
+  "Majority class": {
+   "pr_auc": 0.3133971256943076,
+   "roc_auc": 0.5,
+   "f1": 0.0,
+   "accuracy": 0.6866028743056924,
+   "precision": 0.0,
+   "recall": 0.0,
+   "pr_auc_std": 0.0003122041287876889,
+   "roc_auc_std": 0.0,
+   "f1_std": 0.0
+  },
+  "Random (stratified)": {
+   "pr_auc": 0.3085779375751556,
+   "roc_auc": 0.48810700911435784,
+   "f1": 0.29625484963333404,
+   "accuracy": 0.5599791251541891,
+   "precision": 0.29698630136986304,
+   "recall": 0.29552716606363816,
+   "pr_auc_std": 0.0016715959352986494,
+   "roc_auc_std": 0.0040333950215819475,
+   "f1_std": 0.00557367552571626
+  },
+  "One rule (depth-1 tree)": {
+   "pr_auc": 0.6076770939274765,
+   "roc_auc": 0.7858914548951305,
+   "f1": 0.7101359392608423,
+   "accuracy": 0.8270694198106666,
+   "precision": 0.7487040329174119,
+   "recall": 0.6755631988803026,
+   "pr_auc_std": 0.02075323486177653,
+   "roc_auc_std": 0.01137949791067722,
+   "f1_std": 0.01685748213263106
+  },
+  "BASELINE: LogReg, 6 basic features": {
+   "pr_auc": 0.6351250309077626,
+   "roc_auc": 0.821110493312393,
+   "f1": 0.5509151179365871,
+   "accuracy": 0.744533199033626,
+   "precision": 0.6139106464243376,
+   "recall": 0.5000029779187326,
+   "pr_auc_std": 0.02469463319853901,
+   "roc_auc_std": 0.013215478151098307,
+   "f1_std": 0.02194096064554382
+  }
+ },
+ "stump_rule": {
+  "feature": "koi_smet_err2",
+  "threshold": -0.16499999910593033
+ },
+ "leakage": {
+  "a_clean": {
+   "pr_auc": 0.6351250309077626,
+   "roc_auc": 0.821110493312393,
+   "f1": 0.5509151179365871,
+   "accuracy": 0.744533199033626,
+   "precision": 0.6139106464243376,
+   "recall": 0.5000029779187326,
+   "pr_auc_std": 0.02469463319853901,
+   "roc_auc_std": 0.013215478151098307,
+   "f1_std": 0.02194096064554382
+  },
+  "a_with_vetting_outputs": {
+   "pr_auc": 0.9960007618084891,
+   "roc_auc": 0.9973224737918717,
+   "f1": 0.9867130249808925,
+   "accuracy": 0.9917969154860702,
+   "precision": 0.9988809415741944,
+   "recall": 0.9749110346778636,
+   "pr_auc_std": 0.001406407188740854,
+   "roc_auc_std": 0.000894374839165464,
+   "f1_std": 0.0063669460828708006
+  },
+  "a_kepler_name_only_acc": 0.9998291182501708,
+  "b_star_only_1nn_group_cv": {
+   "pr_auc": 0.5568964172674473,
+   "roc_auc": 0.763778657323307,
+   "f1": 0.675360644899205,
+   "accuracy": 0.7952830147364732,
+   "precision": 0.6717512590395561,
+   "recall": 0.6793779127767603,
+   "pr_auc_std": 0.014000878288452902,
+   "roc_auc_std": 0.009548774501749032,
+   "f1_std": 0.012962817029606354
+  },
+  "b_star_only_1nn_row_cv": {
+   "pr_auc": 0.6110363101954099,
+   "roc_auc": 0.8050781898349275,
+   "f1": 0.729380797879217,
+   "accuracy": 0.8255277467574649,
+   "precision": 0.7096816678751601,
+   "recall": 0.7502776909218147,
+   "pr_auc_std": 0.020811301634394742,
+   "roc_auc_std": 0.013871567615776348,
+   "f1_std": 0.018390095576097172
+  },
+  "b_instrument_group_cv": {
+   "pr_auc": 0.9936478331047368,
+   "roc_auc": 0.9962397144004921,
+   "f1": 0.9678572317012277,
+   "accuracy": 0.9798372345938529,
+   "precision": 0.9679525820019925,
+   "recall": 0.9678369887285776,
+   "pr_auc_std": 0.003630382427185309,
+   "roc_auc_std": 0.0023042601202400673,
+   "f1_std": 0.010262454297902455
+  },
+  "b_instrument_row_cv": {
+   "pr_auc": 0.994165769622996,
+   "roc_auc": 0.9966286750787205,
+   "f1": 0.9653842269955177,
+   "accuracy": 0.9782971672980212,
+   "precision": 0.9657468953588987,
+   "recall": 0.9651002814133202,
+   "pr_auc_std": 0.0019431433112152474,
+   "roc_auc_std": 0.0016698161632615776,
+   "f1_std": 0.006072246359951168
+  },
+  "c_noise_select_outside_cv_acc": 0.8066666666666666,
+  "c_noise_select_inside_cv_acc": 0.5666666666666667,
+  "c_majority_acc": 0.6599999999999999
+ },
+ "followup": {
+  "crosstab": {
+   "CANDIDATE": {
+    "photometric only": 1520,
+    "spectroscopic star parameters": 728
+   },
+   "CONFIRMED": {
+    "photometric only": 755,
+    "spectroscopic star parameters": 1538
+   },
+   "FALSE POSITIVE": {
+    "photometric only": 4524,
+    "spectroscopic star parameters": 499
+   }
+  },
+  "stages": [
+   {
+    "feature set": "all measurements",
+    "n": 106,
+    "probe AUC within planets": 0.9979161019246409,
+    "probe AUC within false positives": 0.998696452476573,
+    "task PR-AUC": 0.9936478331047368
+   },
+   {
+    "feature set": "- stellar error bars, metallicity, limb darkening",
+    "n": 87,
+    "probe AUC within planets": 0.9357012532059972,
+    "probe AUC within false positives": 0.9115851597946726,
+    "task PR-AUC": 0.9923142329853519
+   },
+   {
+    "feature set": "- stellar values (Teff, log g, radius, mass)",
+    "n": 83,
+    "probe AUC within planets": 0.853590826431134,
+    "probe AUC within false positives": 0.8481070809778533,
+    "task PR-AUC": 0.9908885298513409
+   },
+   {
+    "feature set": "- photometry (magnitudes)",
+    "n": 75,
+    "probe AUC within planets": 0.8210416568351253,
+    "probe AUC within false positives": 0.7787334985982279,
+    "task PR-AUC": 0.9923720580812496
+   }
+  ],
+  "n_removed": 31,
+  "n_blind": 75,
+  "removed": [
+   "koi_prad_err1",
+   "koi_prad_err2",
+   "koi_insol_err1",
+   "koi_insol_err2",
+   "koi_ldm_coeff4",
+   "koi_ldm_coeff3",
+   "koi_ldm_coeff2",
+   "koi_ldm_coeff1",
+   "koi_steff",
+   "koi_steff_err1",
+   "koi_steff_err2",
+   "koi_slogg",
+   "koi_slogg_err1",
+   "koi_slogg_err2",
+   "koi_smet",
+   "koi_smet_err1",
+   "koi_smet_err2",
+   "koi_srad",
+   "koi_srad_err1",
+   "koi_srad_err2",
+   "koi_smass",
+   "koi_smass_err1",
+   "koi_smass_err2",
+   "koi_kepmag",
+   "koi_gmag",
+   "koi_rmag",
+   "koi_imag",
+   "koi_zmag",
+   "koi_jmag",
+   "koi_hmag",
+   "koi_kmag"
+  ],
+  "stump_blind": {
+   "pr_auc": 0.5653011373091079,
+   "roc_auc": 0.740143501834623,
+   "f1": 0.6457342990727793,
+   "accuracy": 0.8075863277058837,
+   "precision": 0.763672406125308,
+   "recall": 0.5594333020651866,
+   "pr_auc_std": 0.008224353299290875,
+   "roc_auc_std": 0.0034772523573067156,
+   "f1_std": 0.005544795837675863
+  },
+  "stump_blind_rule": {
+   "feature": "koi_count",
+   "threshold": 1.5
+  }
+ },
+ "baseline_signal_only": {
+  "pr_auc": 0.6351250309077626,
+  "roc_auc": 0.821110493312393,
+  "f1": 0.5509151179365871,
+  "accuracy": 0.744533199033626,
+  "precision": 0.6139106464243376,
+  "recall": 0.5000029779187326,
+  "pr_auc_std": 0.02469463319853901,
+  "roc_auc_std": 0.013215478151098307,
+  "f1_std": 0.02194096064554382
+ }
+}
