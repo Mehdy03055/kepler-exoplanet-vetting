@@ -1,0 +1,657 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kepler Vetting Observatory</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* One visual world, by choice: a night-sky instrument. Canvas fills the screen; glass panels float on it. */
+:root{
+  color-scheme: dark;
+  --bg:#020308; --panel:rgba(10,14,24,.86); --panel-solid:#0b0f1a; --line:#222a3e; --line-soft:#161c2c;
+  --ink:#e8ecf6; --ink-2:#aab2c8; --muted:#737c94;
+  --conf:#3987e5; --fp:#eb6834; --cand:#9085e9; --miss:#eda100; --hz:#1baf7a; --pick:#ffe3a3;
+  --display:"IBM Plex Sans Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:14px;line-height:1.45;overflow:hidden}
+canvas#gl{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+canvas#gl.drag{cursor:grabbing}
+#fade{position:fixed;inset:0;background:var(--bg);opacity:0;pointer-events:none;transition:opacity .35s}
+#fade.on{opacity:1}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--pick);outline-offset:2px}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+header{z-index:4;position:fixed;top:0;left:0;right:0;display:flex;gap:16px;align-items:center;justify-content:space-between;padding:12px 16px;pointer-events:none;flex-wrap:wrap}
+header>*{pointer-events:auto}
+.brand h1{font-family:var(--display);font-weight:600;font-size:19px;letter-spacing:.04em;text-transform:uppercase;margin:0}
+.brand p{margin:0;color:var(--ink-2);font-size:12.5px}
+nav{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px;backdrop-filter:blur(8px)}
+nav button{border:0;background:none;padding:7px 14px;border-radius:7px;color:var(--ink-2);font-family:var(--display);font-weight:600;letter-spacing:.05em;text-transform:uppercase;font-size:13px;white-space:nowrap}
+nav button[aria-selected="true"]{background:#1b2640;color:var(--ink)}
+
+.panel{z-index:3;position:fixed;background:var(--panel);border:1px solid var(--line);border-radius:12px;backdrop-filter:blur(10px);padding:14px;overflow:auto}
+#ctl{left:16px;top:78px;width:300px;max-height:calc(100% - 150px)}
+#detail{right:16px;top:78px;width:330px;max-height:calc(100% - 94px);display:none}
+#detail.on{display:block}
+h2{font-family:var(--display);font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);margin:0 0 8px;font-weight:600}
+.lead{color:var(--ink-2);font-size:12.5px;margin:0 0 12px}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;margin-bottom:12px}
+.seg button{flex:1;border:0;border-right:1px solid var(--line);background:none;padding:7px 6px;font-size:12.5px;color:var(--ink-2)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:#1b2640;color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:4px 10px;font-size:12px;background:none;color:var(--ink)}
+.chip[aria-pressed="false"]{opacity:.4}
+.dot{width:9px;height:9px;border-radius:50%;flex:none}
+.dot.conf{background:var(--conf)}.dot.fp{background:var(--fp)}.dot.cand{background:var(--cand)}.dot.miss{background:var(--miss)}.dot.dim{background:#4a556e}
+input[type=search]{width:100%;background:#0d1322;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+#sugg{display:flex;flex-direction:column;margin-top:4px}
+#sugg button,.rowbtn{display:flex;justify-content:space-between;gap:8px;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line-soft);padding:6px 2px;font-size:12.5px}
+#sugg button:hover,.rowbtn:hover{background:#121a2c}
+input[type=range]{width:100%;accent-color:var(--pick);margin:4px 0 8px}
+.big{font-family:var(--mono);font-size:26px;font-weight:500;line-height:1.1}
+.cm{display:grid;grid-template-columns:auto 1fr 1fr;gap:4px;font-size:12px;margin:10px 0;align-items:stretch}
+.cm .h{color:var(--muted);font-size:11px;display:flex;align-items:center;justify-content:center;text-align:center;padding:2px 4px}
+.cm .c{border:1px solid var(--line);border-radius:8px;padding:8px;text-align:center}
+.cm .c b{display:block;font-family:var(--mono);font-size:18px;font-weight:500}
+.cm .c span{color:var(--ink-2);font-size:11px}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}
+.kpi{border-top:1px solid var(--line);padding-top:6px}
+.kpi b{display:block;font-family:var(--mono);font-size:17px;font-weight:500}
+.kpi span{color:var(--muted);font-size:11px}
+canvas.plot{width:100%;height:120px;display:block;border:1px solid var(--line-soft);border-radius:8px;background:#080c16}
+.stack{display:flex;height:22px;border-radius:6px;overflow:hidden;gap:2px;margin:6px 0}
+.stack i{display:block;height:100%}
+.note{color:var(--muted);font-size:11.5px;margin:8px 0 0}
+.ghost{background:none;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12.5px}
+.ghost:hover{background:#121a2c}
+
+#detail h3{font-family:var(--display);font-size:22px;margin:0;font-weight:600;letter-spacing:.01em}
+#detail .sub{color:var(--muted);font-size:12px;margin:0 0 10px}
+.tag{display:inline-flex;align-items:center;gap:6px;border-radius:6px;padding:2px 8px;font-size:12px;border:1px solid var(--line)}
+.verdict{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin:6px 0 4px}
+.bar{height:6px;background:#141b2c;border-radius:3px;overflow:hidden;margin:4px 0 10px;position:relative}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#2a4a82,#9ec5f4)}
+.bar em{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--pick)}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin:10px 0}
+.kv div{border-top:1px solid var(--line-soft);padding-top:4px}
+.kv span{display:block;color:var(--muted);font-size:11px}
+.kv b{font-family:var(--mono);font-weight:500;font-size:13px}
+.why{display:grid;grid-template-columns:1fr 70px;gap:4px 8px;align-items:center;font-size:12.5px;margin-bottom:10px}
+.why .w{height:6px;border-radius:3px}
+.status{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;font-size:12.5px;align-items:center;margin:8px 0}
+.status span{color:var(--muted)}
+.close{position:absolute;top:10px;right:10px;border:1px solid var(--line);background:none;border-radius:8px;width:30px;height:30px;font-size:16px;line-height:1}
+
+#legend{position:fixed;left:16px;bottom:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--ink-2);max-width:calc(100% - 32px)}
+#legend .keys{display:flex;gap:12px;flex-wrap:wrap;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+#legend .k{display:flex;align-items:center;gap:6px}
+#tip{position:fixed;pointer-events:none;background:var(--panel-solid);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;display:none;white-space:nowrap;z-index:5}
+.lbl{position:fixed;pointer-events:none;font-size:11.5px;color:var(--ink-2);transform:translate(10px,-50%);text-shadow:0 0 6px #000,0 0 2px #000;white-space:nowrap;display:none}
+#back{z-index:4;position:fixed;left:50%;bottom:16px;transform:translateX(-50%);display:none;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:9px 18px;font-family:var(--display);font-weight:600;letter-spacing:.05em;text-transform:uppercase;font-size:13px}
+#caption{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 14px;font-size:13px;color:var(--ink-2);text-align:center;max-width:min(520px,calc(100% - 32px));transition:opacity .6s}
+body.sys #ctl,body.sys #legend{display:none}
+body.sys #back{display:block}
+.tourbtn{border:0;background:var(--pick)!important;color:#1a1305!important;margin-left:4px}
+.seg{flex-wrap:wrap}.seg button{flex:1 0 34%;border-bottom:1px solid var(--line)}
+.panel{border-left:3px solid #3a4a78}
+#detail{border-left:1px solid var(--line);border-right:3px solid #3a4a78}
+#tour{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);width:min(680px,calc(100% - 32px));background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--pick);border-radius:12px;padding:12px 14px;display:none;z-index:5;backdrop-filter:blur(10px)}
+#tour p{margin:0 0 10px;font-size:15px;line-height:1.5;color:var(--ink)}
+.tour-row{display:flex;gap:8px;align-items:center}.tour-row .num{color:var(--muted);margin-right:auto;margin-left:6px;font-size:12px}
+.ghost.primary{background:var(--pick);color:#1a1305;border-color:var(--pick);font-weight:600}.ghost:disabled{opacity:.35}
+body.tour #tour{display:block}body.tour #back,body.tour #caption,body.tour #legend,body.tour #sysnote{display:none!important}
+#sysnote{position:fixed;left:16px;bottom:16px;max-width:360px;font-size:12px;color:var(--ink-2);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;display:none}
+body.sys #sysnote{display:block}
+
+@media (max-width:820px){
+  .brand p{display:none}
+  header{padding:10px 12px;gap:8px}
+  nav button{padding:7px 8px;font-size:11.5px}
+  nav{max-width:100%;overflow-x:auto}
+  #ctl{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:38%;padding:12px}
+  #detail{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-height:52%}
+  #legend{display:none}
+  body.picked #ctl{display:none}
+  #back{bottom:auto;top:96px}
+  #tour{bottom:auto;top:92px}#tour p{font-size:13.5px}
+  body.tour #ctl,body.tour #detail{max-height:30%}
+  #sysnote{display:none !important}
+  #caption{bottom:auto;top:96px}
+}
+@media (prefers-reduced-motion:reduce){#fade{transition:none}}
+</style>
+</head>
+<body>
+<canvas id="gl" aria-label="3D map of the stars observed by the Kepler space telescope"></canvas>
+<div id="fade"></div>
+
+<header>
+  <div class="brand">
+    <h1>Kepler Vetting Observatory</h1>
+    <p><span class="num" id="h-n"></span> transit signals from NASA's Kepler telescope. Which ones are planets?</p>
+  </div>
+  <nav role="tablist" aria-label="View">
+    <button role="tab" data-mode="sky" aria-selected="true">Sky</button>
+    <button role="tab" data-mode="lab" aria-selected="false">Decision lab</button>
+    <button role="tab" data-mode="time" aria-selected="false">Time machine</button>
+    <button id="tour-btn" class="tourbtn">▶ Guided tour</button>
+  </nav>
+</header>
+
+<section class="panel" id="ctl" aria-live="polite"></section>
+<aside class="panel" id="detail"></aside>
+
+<div id="legend"><div class="keys" id="keys"></div>
+  <button class="ghost" id="v-tele">Telescope view</button><button class="ghost" id="v-3d">3D view</button>
+</div>
+<div id="caption">Kepler's view: one patch of sky between Cygnus and Lyra, imaged by 21 detector modules for four years.</div>
+<button id="back">← Back to the sky</button>
+<div id="sysnote"><i class="dot" style="display:inline-block;background:var(--hz)"></i> Green band: conservative habitable zone. Dashed orbit with a wire sphere: a signal labelled false positive in 2017. Seen from Kepler the orbits are edge-on, which is why these planets transit. Orbit sizes, planet sizes and speeds are compressed; planet surfaces are artist's impressions.</div>
+<div id="tour"><p id="tour-t"></p><div class="tour-row"><button class="ghost" id="tour-prev">← Back</button><span class="num" id="tour-n"></span><button class="ghost" id="tour-x">Exit tour</button><button class="ghost primary" id="tour-next">Next →</button></div></div>
+<div id="tip"></div>
+<div class="lbl" id="lbl-kepler">Kepler space telescope (not to scale)</div>
+<div class="lbl" id="lbl-sel"></div>
+<div class="lbl" id="lbl-los">line of sight to Kepler</div>
+
+__THREE__
+<script id="data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const N = D.name.length, $ = s => document.querySelector(s);
+const fmt = (v, d = 0) => v == null ? "–" : Number(v).toLocaleString("en-US", {minimumFractionDigits: d, maximumFractionDigits: d});
+const CLS = ["False positive", "Confirmed planet", "Candidate"], CSS = ["fp", "conf", "cand"];
+const RGB = {fp: [0.92, 0.41, 0.20], conf: [0.22, 0.53, 0.90], cand: [0.57, 0.52, 0.92], miss: [0.93, 0.63, 0.0], dim: [0.30, 0.35, 0.46]};
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+$("#h-n").textContent = fmt(N);
+
+/* ---------- state ---------- */
+const S = {mode: "sky", colorBy: "t0", show: [true, true, true], thr: 0.5, era: 0, sel: -1, view: "field"};
+
+/* ---------- derived data ---------- */
+const byStar = new Map();
+for (let i = 0; i < N; i++) { const k = D.kepid[i]; if (!byStar.has(k)) byStar.set(k, []); byStar.get(k).push(i); }
+const labelled = []; const cands = [];
+for (let i = 0; i < N; i++) (D.d0[i] === 2 ? cands : labelled).push(i);
+const candRank = cands.slice().sort((a, b) => D.p[b] - D.p[a]);
+const FEATURE_LABEL = {
+  koi_count: "number of signals around this star", koi_prad: "planet radius", koi_depth: "transit depth", koi_period: "orbital period",
+  koi_duration: "transit duration", koi_impact: "impact parameter", koi_model_snr: "transit signal-to-noise", koi_ror: "planet/star radius ratio",
+  koi_dicco_msky: "centroid offset (difference image)", koi_dikco_msky: "centroid offset vs catalogue position", koi_fwm_stat_sig: "centroid shift significance",
+  koi_max_mult_ev: "multiple-event statistic", koi_max_sngle_ev: "single-event statistic", koi_num_transits: "number of transits observed",
+  koi_bin_oedp_sig: "odd/even depth agreement", koi_dor: "orbit size / star size", koi_srho: "star density from the transit", koi_incl: "orbital inclination",
+  koi_teq: "equilibrium temperature", koi_insol: "insolation", koi_sma: "orbit semi-major axis", koi_tce_plnt_num: "detection order in the system",
+  koi_eccen: "eccentricity", koi_time0bk: "transit epoch",
+  fe_dur_ratio: "duration vs Kepler's-law expectation", fe_dor_ratio: "orbit size vs Kepler's-law expectation", fe_depth_ror_ratio: "depth vs radius-ratio consistency",
+  fe_centroid_sig_dicco: "centroid offset significance", fe_centroid_sig_dikco: "centroid offset significance (catalogue)", fe_snr_per_transit: "signal-to-noise per transit",
+  fe_single_multi_ratio: "single vs multiple event ratio", fe_rel_period_err: "relative period uncertainty", fe_rel_depth_err: "relative depth uncertainty",
+  fe_rel_duration_err: "relative duration uncertainty", fe_grazing: "grazing geometry (impact + radius ratio)"
+};
+function featLabel(n) {
+  if (FEATURE_LABEL[n]) return FEATURE_LABEL[n];
+  const m = n.match(/^(.*)_err[12]$/); if (m && FEATURE_LABEL[m[1]]) return "uncertainty on " + FEATURE_LABEL[m[1]];
+  return n.replace(/^koi_/, "").replace(/_/g, " ");
+}
+
+/* ---------- three.js setup ---------- */
+const canvas = $("#gl");
+let renderer;
+try { renderer = new THREE.WebGLRenderer({canvas, antialias: true, alpha: false}); }
+catch (e) { document.body.insertAdjacentHTML("beforeend", '<p style="position:fixed;inset:40% 16px auto;text-align:center">This page needs WebGL, which this browser has switched off. Open it in a recent Chrome, Edge, Firefox or Safari.</p>'); throw e; }
+renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+renderer.setClearColor(0x020308, 1);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.05, 9000);
+const field = new THREE.Scene();
+
+/* seeded 3D value noise, used for the sky backdrop and the planet and star surfaces */
+function hash3(x, y, z, s) { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 1440662683) ^ Math.imul(s, 2246822519); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function vnoise(x, y, z, s) { const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z); let fx = x - xi, fy = y - yi, fz = z - zi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy); fz = fz * fz * (3 - 2 * fz);
+  const L = (a, b, t) => a + (b - a) * t;
+  return L(L(L(hash3(xi, yi, zi, s), hash3(xi + 1, yi, zi, s), fx), L(hash3(xi, yi + 1, zi, s), hash3(xi + 1, yi + 1, zi, s), fx), fy),
+           L(L(hash3(xi, yi, zi + 1, s), hash3(xi + 1, yi, zi + 1, s), fx), L(hash3(xi, yi + 1, zi + 1, s), hash3(xi + 1, yi + 1, zi + 1, s), fx), fy), fz); }
+function fbm(x, y, z, s, o) { let v = 0, a = 0.5, f = 1; for (let k = 0; k < o; k++) { v += a * vnoise(x * f, y * f, z * f, s + k * 17); a *= 0.5; f *= 2; } return v / (1 - Math.pow(0.5, o)); }
+const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const clamp01 = v => Math.min(1, Math.max(0, v));
+function sphereTex(w, h, fn) { const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"), im = x.createImageData(w, h), d = im.data;
+  for (let py = 0; py < h; py++) { const lat = (0.5 - (py + 0.5) / h) * Math.PI, cl = Math.cos(lat), sy = Math.sin(lat);
+    for (let px = 0; px < w; px++) { const lon = (px + 0.5) / w * 6.2831853, col = fn(cl * Math.cos(lon), sy, cl * Math.sin(lon), lat), o = 4 * (py * w + px);
+      d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255; } }
+  x.putImageData(im, 0, 0); return new THREE.CanvasTexture(c); }
+
+/* Milky Way backdrop (illustrative). Kepler looked 13.5 degrees above the galactic plane, 76 degrees from the galactic centre. */
+const GAL = (() => { const a = 13.5 * Math.PI / 180, n = new THREE.Vector3(0, Math.cos(a), Math.sin(a)), f = new THREE.Vector3(0, 0, -1);
+  const fp = f.clone().addScaledVector(n, -f.dot(n)).normalize(), side = new THREE.Vector3().crossVectors(n, fp).normalize(), l = 76 * Math.PI / 180;
+  return {n, gc: fp.clone().multiplyScalar(Math.cos(l)).addScaledVector(side, Math.sin(l)).normalize()}; })();
+function galLat(x, y, z) { return Math.asin(Math.max(-1, Math.min(1, x * GAL.n.x + y * GAL.n.y + z * GAL.n.z))); }
+{ const tex = sphereTex(1024, 512, (x, y, z) => { const b = galLat(x, y, z), gcd = x * GAL.gc.x + y * GAL.gc.y + z * GAL.gc.z;
+    const band = Math.exp(-(b * b) / 0.030), bulge = Math.exp(-(1 - gcd) * 5.5) * Math.exp(-(b * b) / 0.09);
+    const cloud = fbm(x * 3.2, y * 3.2, z * 3.2, 11, 5), dust = Math.exp(-(b * b) / 0.004) * clamp01((fbm(x * 7, y * 7, z * 7, 29, 4) - 0.42) * 3.2);
+    let I = band * (0.25 + 0.95 * cloud) * (0.55 + 0.8 * bulge) + bulge * 0.35; I *= 1 - 0.8 * dust; I = clamp01(I) * 0.62;
+    const warm = clamp01(bulge * 1.3); return [4 + I * (150 + 60 * warm), 6 + I * (150 + 20 * warm), 14 + I * (175 - 55 * warm)]; });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(6000, 48, 24), new THREE.MeshBasicMaterial({map: tex, side: THREE.BackSide, depthTest: false, depthWrite: false})); sky.renderOrder = -2; sky.frustumCulled = false; field.add(sky); }
+{ const n = 3200, a = new Float32Array(n * 3), cc = new Float32Array(n * 3); let s = 7, k = 0; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  while (k < n) { const u = rnd() * 2 - 1, t = rnd() * 6.2831853, r = Math.sqrt(1 - u * u), x = r * Math.cos(t), y = u, z = r * Math.sin(t), b = galLat(x, y, z);
+    if (rnd() > 0.28 + 0.72 * Math.exp(-(b * b) / 0.06)) continue; const m = 0.25 + 0.75 * Math.pow(rnd(), 3), w = rnd();
+    a[3 * k] = 4000 * x; a[3 * k + 1] = 4000 * y; a[3 * k + 2] = 4000 * z; cc[3 * k] = m * (0.8 + 0.2 * w); cc[3 * k + 1] = m * 0.85; cc[3 * k + 2] = m * (1 - 0.25 * w); k++; }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(a, 3)); g.setAttribute("color", new THREE.BufferAttribute(cc, 3));
+  const bg = new THREE.Points(g, new THREE.PointsMaterial({size: 1.6, sizeAttenuation: false, vertexColors: true, depthTest: true, depthWrite: false, transparent: true, opacity: 0.85})); bg.renderOrder = -1; bg.frustumCulled = false; field.add(bg); }
+
+/* field geometry: true directions (RA/Dec) with angles exaggerated x3, depth = estimated distance */
+const RA0 = 290.67, DEC0 = 44.5, EXAG = 3, UNIT_PC = 40, RAD = Math.PI / 180;
+const P = new Float32Array(N * 3), baseSize = new Float32Array(N);
+for (const [, list] of byStar) list.forEach((i, j) => {
+  const dx = (D.ra[i] - RA0) * Math.cos(D.dec[i] * RAD), dy = D.dec[i] - DEC0;
+  const tx = Math.tan(dx * EXAG * RAD), ty = Math.tan(dy * EXAG * RAD), d = D.dist[i] / UNIT_PC, n = Math.hypot(tx, ty, 1);
+  const a = j * 2.4, o = j ? 0.09 * Math.sqrt(j) : 0;
+  P[3 * i] = -tx * d / n + o * Math.cos(a); P[3 * i + 1] = ty * d / n + o * Math.sin(a); P[3 * i + 2] = -d / n;
+  const m = D.kmag[i] == null ? 15 : D.kmag[i];
+  baseSize[i] = Math.min(0.62, Math.max(0.26, 0.62 - (m - 9) / 7 * 0.36));
+});
+function starRGB(T) { const s = [[2800, [1, 0.58, 0.34]], [4000, [1, 0.76, 0.5]], [5800, [1, 0.95, 0.86]], [7500, [0.84, 0.89, 1]], [11000, [0.66, 0.77, 1]]]; T = T || 5800;
+  for (let k = 1; k < s.length; k++) if (T <= s[k][0] || k === s.length - 1) { const a = s[k - 1], b = s[k]; return mix3(a[1], b[1], clamp01((T - a[0]) / (b[0] - a[0]))); } }
+const col = new Float32Array(N * 4), size = new Float32Array(N);
+const geo = new THREE.BufferGeometry();
+geo.setAttribute("position", new THREE.BufferAttribute(P, 3));
+geo.setAttribute("col", new THREE.BufferAttribute(col, 4));
+geo.setAttribute("size", new THREE.BufferAttribute(size, 1));
+const starMat = new THREE.ShaderMaterial({
+  uniforms: {uScale: {value: 800}, uMin: {value: 2}, uMax: {value: 10}, uSpk: {value: 1}},
+  vertexShader: "attribute vec4 col; attribute float size; varying vec4 vCol; varying float vPx; uniform float uScale; uniform float uMin; uniform float uMax;" +
+    "void main(){ vCol=col; vec4 mv=modelViewMatrix*vec4(position,1.0); vPx=clamp(size*uScale/-mv.z,uMin,uMax*(0.6+size)); gl_PointSize=vPx; gl_Position=projectionMatrix*mv; }",
+  fragmentShader: "varying vec4 vCol; varying float vPx; uniform float uSpk; void main(){ if(vCol.a<0.01) discard; vec2 c=gl_PointCoord-0.5; float r=length(c)*2.0; if(r>1.0) discard;" +
+    "float big=smoothstep(9.0,26.0,vPx); float core=exp(-r*r*mix(5.0,60.0,big)); float halo=exp(-r*mix(3.2,6.5,big))*mix(0.30,0.22,big)*(1.0-r);" +
+    "float spk=(exp(-abs(c.x)*90.0)+exp(-abs(c.y)*90.0))*exp(-r*3.5)*0.55*big*uSpk;" +
+    "vec3 rgb=vCol.rgb*(halo+spk)+mix(vCol.rgb,vec3(1.0),0.55*big)*core*0.95; gl_FragColor=vec4(rgb,vCol.a); }",
+  blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, depthTest: true
+});
+const points = new THREE.Points(geo, starMat); points.frustumCulled = false; field.add(points);
+
+// field-of-view pyramid and the telescope at its apex
+{ const t = Math.tan(8 * EXAG * RAD), L = 110, v = [];
+  [[1, 1], [1, -1], [-1, -1], [-1, 1]].forEach(([a, b], k, arr) => { const n = Math.hypot(t, t, 1), q = arr[(k + 1) % 4];
+    v.push(0, 0, 0, a * t * L / n, b * t * L / n, -L / n, a * t * L / n, b * t * L / n, -L / n, q[0] * t * L / n, q[1] * t * L / n, -L / n); });
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(v, 3));
+  field.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({color: 0x2a3550, transparent: true, opacity: 0.5}))); }
+const kepler = new THREE.Group(), keplerLights = [];
+{ const gold = new THREE.MeshStandardMaterial({color: 0xc9a24a, metalness: 0.55, roughness: 0.45});
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 1.1, 10), gold); body.rotation.x = Math.PI / 2; kepler.add(body);
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.36, 0.55, 20, 1, true), new THREE.MeshStandardMaterial({color: 0xd9dbe0, metalness: 0.2, roughness: 0.6, side: THREE.DoubleSide}));
+  shade.rotation.x = Math.PI / 2; shade.position.z = -0.8; kepler.add(shade);
+  const panel = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.95, 16, 1, true, -0.2, Math.PI * 1.1), new THREE.MeshStandardMaterial({color: 0x1c3276, metalness: 0.3, roughness: 0.35, side: THREE.DoubleSide}));
+  panel.rotation.x = Math.PI / 2; kepler.add(panel);
+  const dish = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.14, 20, 1, true), new THREE.MeshStandardMaterial({color: 0xe8e8e8, side: THREE.DoubleSide})); dish.rotation.x = -Math.PI / 2; dish.position.z = 0.66; kepler.add(dish);
+  kepler.scale.setScalar(1.3); kepler.position.z = 1.7; field.add(kepler);
+  const amb = new THREE.AmbientLight(0x8090b0, 0.9), sun = new THREE.DirectionalLight(0xffffff, 1.3); sun.position.set(3, 4, 6); field.add(amb, sun); keplerLights.push(amb, sun); }
+const ringTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 128; const x = c.getContext("2d");
+  x.strokeStyle = "#ffe3a3"; x.lineWidth = 6; x.beginPath(); x.arc(64, 64, 52, 0, 7); x.stroke(); return new THREE.CanvasTexture(c); })();
+const marker = new THREE.Sprite(new THREE.SpriteMaterial({map: ringTex, depthTest: false, transparent: true})); marker.visible = false; field.add(marker);
+const glowTex = (() => { const c = document.createElement("canvas"); c.width = c.height = 256; const x = c.getContext("2d");
+  const g = x.createRadialGradient(128, 128, 0, 128, 128, 128); g.addColorStop(0, "rgba(255,255,255,1)"); g.addColorStop(0.18, "rgba(255,255,255,.55)"); g.addColorStop(0.45, "rgba(255,255,255,.12)"); g.addColorStop(1, "rgba(255,255,255,0)");
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256); return new THREE.CanvasTexture(c); })();
+
+/* ---------- camera rig (own orbit controls; one rig, the system is built in place at the star) ---------- */
+const FIELD_T = new THREE.Vector3(0, 0, -24);
+const rig = {r: 24, th: 0, ph: Math.PI / 2, t: FIELD_T.clone()}, goal = {r: 24, th: 0, ph: Math.PI / 2, t: FIELD_T.clone()};
+const rigs = {field: rig, sys: rig}, goals = {field: goal, sys: goal};
+const LIM = {field: [3, 260], sys: [0.004, 8]};
+let idleAt = performance.now(), follow = 0.10;
+function applyRig() {
+  const k = reduce ? 1 : 0.085;
+  rig.r = Math.exp(Math.log(rig.r) + (Math.log(goal.r) - Math.log(rig.r)) * k); rig.th += (goal.th - rig.th) * k; rig.ph += (goal.ph - rig.ph) * k; rig.t.lerp(goal.t, reduce ? 1 : follow);
+  camera.position.set(rig.t.x + rig.r * Math.sin(rig.ph) * Math.sin(rig.th), rig.t.y + rig.r * Math.cos(rig.ph), rig.t.z + rig.r * Math.sin(rig.ph) * Math.cos(rig.th));
+  camera.lookAt(rig.t);
+  const near = Math.min(0.5, Math.max(0.0008, rig.r * 0.04)); if (Math.abs(near - camera.near) > near * 0.02) { camera.near = near; camera.updateProjectionMatrix(); }
+}
+function setView(name) { 
+  if (name === "tele") { goal.r = 24; goal.th = 0; goal.ph = Math.PI / 2; goal.t.copy(FIELD_T); }
+  else { goal.r = 62; goal.th = 1.02; goal.ph = 1.2; goal.t.set(0, 0, -26); } }
+const ptr = new Map(); let moved = 0, pinch = 0;
+canvas.addEventListener("pointerdown", e => { ptr.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; canvas.setPointerCapture(e.pointerId); canvas.classList.add("drag"); hideCaption(); idleAt = performance.now(); });
+canvas.addEventListener("pointermove", e => {
+  if (!ptr.has(e.pointerId)) { hover(e); return; }
+  const p = ptr.get(e.pointerId), dx = e.clientX - p[0], dy = e.clientY - p[1]; ptr.set(e.pointerId, [e.clientX, e.clientY]); idleAt = performance.now();
+  if (ptr.size === 1) { moved += Math.abs(dx) + Math.abs(dy); goal.th -= dx * 0.006; goal.ph = Math.min(Math.PI - 0.12, Math.max(0.12, goal.ph - dy * 0.006)); }
+  else if (ptr.size === 2) { const [a, b] = [...ptr.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoom(pinch / d); pinch = d; moved = 99; }
+});
+function endPtr(e) { if (!ptr.has(e.pointerId)) return; ptr.delete(e.pointerId); pinch = 0; canvas.classList.remove("drag");
+  if (moved < 6 && e.type === "pointerup") { const tol = e.pointerType === "touch" ? 26 : 14;
+    if (S.view === "sys") { const j = pickPlanet(e.clientX, e.clientY, tol + 10); if (j >= 0) { focusPlanet(j); return; } }
+    const i = pick(e.clientX, e.clientY, tol); if (i >= 0) select(i); } }
+canvas.addEventListener("pointerup", endPtr); canvas.addEventListener("pointercancel", endPtr);
+function zoom(f) { const l = LIM[S.view]; goal.r = Math.min(l[1], Math.max(l[0], goal.r * f)); idleAt = performance.now(); }
+canvas.addEventListener("wheel", e => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.0012)); hideCaption(); }, {passive: false});
+/* free flight: W A S D (or arrows) move through the field, Q / E go down / up */
+const keys = new Set();
+addEventListener("keydown", e => { if (e.target.tagName === "INPUT") return; const k = e.key.toLowerCase(); if ("wasdqe".includes(k) || k.startsWith("arrow")) { keys.add(k); idleAt = performance.now(); if (k.startsWith("arrow")) e.preventDefault(); } });
+addEventListener("keyup", e => keys.delete(e.key.toLowerCase()));
+const fwd = new THREE.Vector3(), rgt = new THREE.Vector3();
+function fly(dt) { if (!keys.size || S.view !== "field") return; camera.getWorldDirection(fwd); rgt.crossVectors(fwd, camera.up).normalize(); const v = Math.max(4, rig.r * 0.9) * dt;
+  const f = (keys.has("w") || keys.has("arrowup") ? 1 : 0) - (keys.has("s") || keys.has("arrowdown") ? 1 : 0), s = (keys.has("d") || keys.has("arrowright") ? 1 : 0) - (keys.has("a") || keys.has("arrowleft") ? 1 : 0), u = (keys.has("e") ? 1 : 0) - (keys.has("q") ? 1 : 0);
+  goal.t.addScaledVector(fwd, f * v).addScaledVector(rgt, s * v); goal.t.y += u * v; if (f > 0 && goal.r > 6) goal.r *= 1 - 0.5 * dt; }
+
+/* ---------- picking ---------- */
+const v3 = new THREE.Vector3(), mvp = new THREE.Matrix4();
+function pick(x, y, tol) {
+  mvp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); const e = mvp.elements, W = innerWidth, H = innerHeight;
+  let best = -1, bd = tol * tol;
+  for (let i = 0; i < N; i++) { if (col[4 * i + 3] < 0.05) continue;
+    const X = P[3 * i], Y = P[3 * i + 1], Z = P[3 * i + 2], w = e[3] * X + e[7] * Y + e[11] * Z + e[15]; if (w <= 0) continue;
+    const sx = ((e[0] * X + e[4] * Y + e[8] * Z + e[12]) / w * 0.5 + 0.5) * W, sy = (1 - ((e[1] * X + e[5] * Y + e[9] * Z + e[13]) / w * 0.5 + 0.5)) * H;
+    const d = (sx - x) * (sx - x) + (sy - y) * (sy - y); if (d < bd) { bd = d; best = i; } }
+  return best;
+}
+const tip = $("#tip"); let hoverT = 0;
+function hover(e) { if (e.pointerType !== "mouse" || S.view !== "field") return; const now = performance.now(); if (now - hoverT < 40) return; hoverT = now;
+  const i = pick(e.clientX, e.clientY, 12);
+  if (i < 0) { tip.style.display = "none"; return; }
+  tip.innerHTML = `<b>${D.kname[i] || D.name[i]}</b> · ${CLS[D.d0[i]]} in 2017 · model <span class="num">${D.p[i].toFixed(2)}</span>`;
+  tip.style.display = "block"; tip.style.left = Math.min(innerWidth - 260, e.clientX + 14) + "px"; tip.style.top = (e.clientY + 14) + "px"; }
+function screenOf(vec, el) { v3.copy(vec).project(camera); const on = v3.z < 1 && Math.abs(v3.x) < 1.1 && Math.abs(v3.y) < 1.1;
+  el.style.display = on ? "block" : "none"; if (on) { el.style.left = ((v3.x * 0.5 + 0.5) * innerWidth) + "px"; el.style.top = ((1 - (v3.y * 0.5 + 0.5)) * innerHeight) + "px"; } }
+
+/* ---------- colouring ---------- */
+function ramp(p) { const a = [0.13, 0.19, 0.36], b = [0.30, 0.56, 0.93], c = [0.86, 0.94, 1.0]; const t = p < 0.5 ? p * 2 : (p - 0.5) * 2, u = p < 0.5 ? a : b, v = p < 0.5 ? b : c;
+  return [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t, u[2] + (v[2] - u[2]) * t]; }
+function paint() {
+  for (let i = 0; i < N; i++) { let c = RGB.dim, a = 1, s = baseSize[i]; const p = D.p[i], d0 = D.d0[i], d1 = D.d1[i];
+    if (S.mode === "sky") {
+      if (S.colorBy === "score") { c = ramp(p); a = 0.25 + 0.75 * p; }
+      else if (S.colorBy === "natural") { c = starRGB(D.teff[i]); a = 0.95; }
+      else { const d = S.colorBy === "t1" ? d1 : d0; c = RGB[CSS[d]]; a = S.show[d] ? (d === 0 ? 0.5 : 1) : 0; }
+    } else if (S.mode === "lab") {
+      if (d0 === 2) a = 0;
+      else { const y = d0 === 1, yes = p >= S.thr;
+        if (y && yes) c = RGB.conf; else if (!y && !yes) { c = RGB.dim; a = 0.3; s *= 0.8; } else if (!y && yes) { c = RGB.fp; s *= 1.7; } else { c = RGB.miss; s *= 1.7; } }
+    } else {
+      if (d0 !== 2) { a = 0.10; s *= 0.6; }
+      else { s *= 0.75 + 0.95 * p; if (S.era === 0) { c = ramp(p); a = 0.3 + 0.7 * p; } else c = RGB[CSS[d1]]; }
+    }
+    if (S.view === "sys" && S.sel >= 0 && D.kepid[i] === D.kepid[S.sel]) a = 0;
+    col[4 * i] = c[0]; col[4 * i + 1] = c[1]; col[4 * i + 2] = c[2]; col[4 * i + 3] = a; size[i] = s; }
+  geo.attributes.col.needsUpdate = true; geo.attributes.size.needsUpdate = true;
+  const K = (cls, txt) => `<span class="k"><i class="dot ${cls}"></i>${txt}</span>`;
+  $("#keys").innerHTML = S.mode === "lab" ? K("conf", "planet found") + K("dim", "false positive rejected") + K("fp", "false alarm") + K("miss", "missed planet")
+    : S.mode === "sky" && S.colorBy === "natural" ? `<span class="k">star temperature&nbsp; 3,000 K <i style="display:inline-block;width:70px;height:8px;border-radius:4px;background:linear-gradient(90deg,#ff9a5a,#fff2dc,#a9c4ff)"></i> 10,000 K</span>`
+    : (S.mode === "sky" && S.colorBy === "score") || (S.mode === "time" && S.era === 0) ? `<span class="k">model score&nbsp; 0 <i style="display:inline-block;width:70px;height:8px;border-radius:4px;background:linear-gradient(90deg,#21305c,#4d8fed,#dbf0ff)"></i> 1</span>`
+    : K("conf", S.mode === "time" ? "later confirmed" : "confirmed planet") + K("cand", S.mode === "time" ? "still undecided" : "candidate") + K("fp", S.mode === "time" ? "later rejected" : "false positive");
+}
+
+/* ---------- control panel ---------- */
+const ctl = $("#ctl");
+function seg(id, opts, cur) { return `<div class="seg" id="${id}">` + opts.map(([v, t]) => `<button data-v="${v}" aria-pressed="${String(v) === String(cur)}">${t}</button>`).join("") + "</div>"; }
+function renderCtl() {
+  if (S.mode === "sky") {
+    ctl.innerHTML = `<h2>The Kepler field</h2><p class="lead">Each point is one transit signal around a star. Drag to look around, scroll or pinch to move in, W A S D to fly. Click a star to travel to its planetary system.</p>
+      ${seg("s-color", [["natural", "Star colours"], ["t0", "2017 labels"], ["score", "Model score"], ["t1", "Labels today"]], S.colorBy)}
+      <div class="chips" id="s-show">${[1, 2, 0].map(d => `<button class="chip" data-d="${d}" aria-pressed="${S.show[d]}"><i class="dot ${CSS[d]}"></i>${CLS[d]} <span class="num">${fmt(D.d0.filter(v => v === d).length)}</span></button>`).join("")}</div>
+      <label for="q" class="note" style="display:block;margin:0 0 4px">Find a planet or a KOI</label><input type="search" id="q" placeholder="Kepler-186 f, K00701.04 …" autocomplete="off"><div id="sugg"></div>
+      <div class="chips" id="famous" style="margin-top:10px"></div>
+      <p class="note">Directions are real (RA/Dec); angles are stretched ×3. Depth is a distance estimated from the star's brightness, radius and temperature, so it is approximate.</p>`;
+    const fam = ["Kepler-186 f", "Kepler-452 b", "Kepler-22 b", "Kepler-90 h", "Kepler-10 b"].map(n => [n, D.kname.indexOf(n)]).filter(x => x[1] >= 0);
+    $("#famous").innerHTML = fam.map(([n, i]) => `<button class="chip" data-i="${i}">${n}</button>`).join("");
+    $("#famous").onclick = e => { const b = e.target.closest("button"); if (b) select(+b.dataset.i); };
+    $("#s-color").onclick = e => { const b = e.target.closest("button"); if (!b) return; S.colorBy = b.dataset.v; renderCtl(); paint(); };
+    $("#s-show").onclick = e => { const b = e.target.closest("button"); if (!b) return; S.show[+b.dataset.d] = !S.show[+b.dataset.d]; S.colorBy = S.colorBy === "t1" ? "t1" : "t0"; renderCtl(); paint(); };
+    $("#q").oninput = e => { const q = e.target.value.trim().toLowerCase(); const out = [];
+      if (q.length >= 2) for (let i = 0; i < N && out.length < 6; i++) if ((D.kname[i] && D.kname[i].toLowerCase().includes(q)) || D.name[i].toLowerCase().includes(q)) out.push(i);
+      $("#sugg").innerHTML = out.map(i => `<button data-i="${i}"><span>${D.kname[i] || D.name[i]}</span><span class="num" style="color:var(--muted)">${D.name[i]}</span></button>`).join("") || (q.length >= 2 ? '<p class="note">No object with that name.</p>' : ""); };
+    $("#sugg").onclick = e => { const b = e.target.closest("button"); if (b) select(+b.dataset.i); };
+  } else if (S.mode === "lab") {
+    ctl.innerHTML = `<h2>Decision lab</h2><p class="lead">Move the threshold. The sky repaints with the model's decisions on the <span class="num">${fmt(labelled.length)}</span> labelled signals, each scored by a model that never saw its star.</p>
+      <label for="thr" style="display:flex;justify-content:space-between;align-items:baseline"><span>Call it a planet when score ≥</span><span class="big" id="thr-v"></span></label>
+      <input type="range" id="thr" min="0.01" max="0.99" step="0.005" value="${S.thr}">
+      <div class="chips"><button class="chip" data-t="0.5">balanced 0.50</button><button class="chip" data-t="${D.thr99}">99 % precision ${D.thr99.toFixed(2)}</button></div>
+      <div class="cm"><div></div><div class="h">model: planet</div><div class="h">model: not a planet</div>
+        <div class="h">really<br>a planet</div><div class="c"><b id="tp"></b><span>found</span></div><div class="c" style="border-color:var(--miss)"><b id="fn"></b><span>missed</span></div>
+        <div class="h">really a<br>false positive</div><div class="c" style="border-color:var(--fp)"><b id="fpn"></b><span>false alarms</span></div><div class="c"><b id="tn"></b><span>rejected</span></div></div>
+      <div class="kpis"><div class="kpi"><b id="k-p"></b><span>precision</span></div><div class="kpi"><b id="k-r"></b><span>recall</span></div><div class="kpi"><b id="k-f"></b><span>F1</span></div></div>
+      <canvas class="plot" id="pr" width="560" height="240" aria-label="Precision-recall curve"></canvas>
+      <p class="note">Precision-recall curve of the model; the marker is the current threshold. "Really" means the 2017 catalogue label, which is itself imperfect.</p>`;
+    $("#thr").oninput = e => { S.thr = +e.target.value; updLab(); paint(); };
+    ctl.querySelector(".chips").onclick = e => { const b = e.target.closest("button"); if (!b) return; S.thr = +b.dataset.t; $("#thr").value = S.thr; updLab(); paint(); };
+    updLab();
+  } else {
+    const top = k => { const t = candRank.slice(0, k), c = [0, 0, 0]; t.forEach(i => c[D.d1[i]]++); return c; };
+    const t100 = top(100), open = candRank.filter(i => D.d1[i] === 2).slice(0, 8);
+    const res = cands.filter(i => D.d1[i] !== 2); let auc = 0, np = 0, nn = 0;
+    { const s = res.slice().sort((a, b) => D.p[a] - D.p[b]); let rs = 0; s.forEach((i, r) => { if (D.d1[i] === 1) { rs += r + 1; np++; } else nn++; }); auc = (rs - np * (np + 1) / 2) / (np * nn); }
+    ctl.innerHTML = `<h2>Time machine</h2><p class="lead">In 2017, <span class="num">${fmt(cands.length)}</span> signals were undecided. The model, trained only on 2017 labels, scored each of them. Then NASA's later catalogue tells us what happened.</p>
+      ${seg("t-era", [[0, "2017: model's bet"], [1, "Today: the verdict"]], S.era)}
+      <p style="margin:0 0 2px">The 100 candidates the model trusted most:</p>
+      <div class="stack" role="img" aria-label="${t100[1]} confirmed, ${t100[2]} undecided, ${t100[0]} rejected"><i style="width:${t100[1]}%;background:var(--conf)"></i><i style="width:${t100[2]}%;background:var(--cand)"></i><i style="width:${t100[0]}%;background:var(--fp)"></i></div>
+      <div class="kpis"><div class="kpi"><b>${t100[1]}</b><span>later confirmed</span></div><div class="kpi"><b>${t100[2]}</b><span>still undecided</span></div><div class="kpi"><b>${t100[0]}</b><span>later rejected</span></div></div>
+      <p class="note" style="margin-bottom:10px">Over the <span class="num">${fmt(res.length)}</span> candidates decided since (<span class="num">${np}</span> confirmed, <span class="num">${nn}</span> rejected), the 2017 score ranks a future planet above a future reject <span class="num">${(auc * 100).toFixed(0)}%</span> of the time (ROC-AUC <span class="num">${auc.toFixed(3)}</span>).</p>
+      <h2>Still undecided, model's top picks</h2><div id="open">${open.map(i => `<button class="rowbtn" data-i="${i}"><span>${D.name[i]}</span><span class="num">${fmt(D.prad[i], 1)} R⊕ · ${fmt(D.period[i], 1)} d · ${D.p[i].toFixed(3)}</span></button>`).join("")}</div>
+      <p class="note">Part of the later confirmations came from statistical validation methods that read the same catalogue, so this test is strong evidence, not independent proof.</p>`;
+    $("#t-era").onclick = e => { const b = e.target.closest("button"); if (!b) return; S.era = +b.dataset.v; renderCtl(); paint(); };
+    $("#open").onclick = e => { const b = e.target.closest("button"); if (b) select(+b.dataset.i); };
+  }
+}
+const prCurve = (() => { const s = labelled.slice().sort((a, b) => D.p[b] - D.p[a]); let tp = 0; const pos = labelled.filter(i => D.d0[i] === 1).length, pts = [];
+  s.forEach((i, k) => { if (D.d0[i] === 1) tp++; if (k % 12 === 0 || k === s.length - 1) pts.push([tp / pos, tp / (k + 1)]); }); return pts; })();
+function updLab() {
+  let tp = 0, fp = 0, fn = 0, tn = 0; for (const i of labelled) { const y = D.d0[i] === 1, h = D.p[i] >= S.thr; if (y && h) tp++; else if (y) fn++; else if (h) fp++; else tn++; }
+  const pr = tp / Math.max(1, tp + fp), rc = tp / Math.max(1, tp + fn);
+  $("#thr-v").textContent = S.thr.toFixed(2); $("#tp").textContent = fmt(tp); $("#fn").textContent = fmt(fn); $("#fpn").textContent = fmt(fp); $("#tn").textContent = fmt(tn);
+  $("#k-p").textContent = (pr * 100).toFixed(1) + " %"; $("#k-r").textContent = (rc * 100).toFixed(1) + " %"; $("#k-f").textContent = (2 * pr * rc / Math.max(1e-9, pr + rc)).toFixed(3);
+  const c = $("#pr"), x = c.getContext("2d"), W = c.width, H = c.height, L = 56, B = 40, T = 14, Rr = 16, X = r => L + r * (W - L - Rr), Y = p => T + (1 - (p - 0.5) / 0.5) * (H - T - B);
+  x.clearRect(0, 0, W, H); x.font = "20px IBM Plex Mono, monospace"; x.fillStyle = "#737c94"; x.strokeStyle = "#1a2236"; x.lineWidth = 1;
+  [0.5, 0.75, 1].forEach(p => { x.beginPath(); x.moveTo(L, Y(p)); x.lineTo(W - Rr, Y(p)); x.stroke(); x.fillText(p.toFixed(2), 6, Y(p) + 7); });
+  x.fillText("recall →", W - 110, H - 10); x.fillText("precision", 6, H - 10);
+  x.strokeStyle = "#3987e5"; x.lineWidth = 4; x.beginPath(); prCurve.forEach(([r, p], k) => { const yy = Y(Math.max(0.5, p)); k ? x.lineTo(X(r), yy) : x.moveTo(X(r), yy); }); x.stroke();
+  x.fillStyle = "#ffe3a3"; x.strokeStyle = "#04060c"; x.lineWidth = 3; x.beginPath(); x.arc(X(rc), Y(Math.max(0.5, pr)), 9, 0, 7); x.fill(); x.stroke();
+}
+
+/* ---------- detail panel ---------- */
+const detail = $("#detail");
+function verdict(p) { return p >= D.thr99 ? ["Planet, validation-grade", "conf"] : p >= 0.5 ? ["Probably a planet", "conf"] : p >= 0.1 ? ["Probably a false positive", "fp"] : ["False positive", "fp"]; }
+function renderDetail(i) {
+  const [vt, vc] = verdict(D.p[i]), sib = byStar.get(D.kepid[i]), changed = D.d0[i] !== D.d1[i];
+  const why = [0, 1, 2].map(k => { const [f, v] = D.top[3 * i + k]; return [featLabel(D.features[f]), v]; }), mx = Math.max(...why.map(w => Math.abs(w[1])), 0.5);
+  detail.innerHTML = `<button class="close" id="d-close" aria-label="Close">×</button>
+    <h3>${D.kname[i] || "KOI " + D.name[i].replace(/^K0*/, "")}</h3><p class="sub num">${D.name[i]} · KIC ${D.kepid[i]}</p>
+    <div class="seg" style="margin-bottom:8px"><button id="d-orbit" aria-pressed="false">Orbit this ${D.d0[i] === 0 ? "signal" : "planet"}</button><button id="d-system" aria-pressed="true">Whole system</button></div>
+    <p class="note" style="margin:0 0 10px">${D.d0[i] === 0 ? "Labelled false positive in 2017: drawn as a wire ghost, because there is no planet to show." : `Artist's impression: ${planetKind(i)[1]}. Type and colours follow the measured radius (${fmt(D.prad[i], 1)} R⊕) and temperature (${fmt(D.teq[i], 0)} K); surface detail is illustrative.`}</p>
+    <div class="verdict"><div><h2 style="margin:0">Model score</h2><div class="big">${D.p[i].toFixed(3)}</div></div><span class="tag"><i class="dot ${vc}"></i>${vt}</span></div>
+    <div class="bar" title="Marker: 99 % precision threshold"><i style="width:${D.p[i] * 100}%"></i><em style="left:${D.thr99 * 100}%"></em></div>
+    <div class="status"><span>2017 catalogue</span><b class="tag"><i class="dot ${CSS[D.d0[i]]}"></i>${CLS[D.d0[i]]}</b>
+      <span>Catalogue today</span><b class="tag" ${changed ? 'style="border-color:var(--pick)"' : ""}><i class="dot ${CSS[D.d1[i]]}"></i>${CLS[D.d1[i]]}${changed ? " · changed" : ""}</b>
+      <span>NASA Robovetter score</span><b class="num">${D.nasa[i] == null ? "none" : D.nasa[i].toFixed(3)} <span style="color:var(--muted);font-family:var(--body);font-weight:400">· hidden from the model</span></b></div>
+    <h2>Why this score</h2><div class="why">${why.map(([n, v]) => `<span>${n}</span><span class="w" title="${v > 0 ? "pushes towards planet" : "pushes towards false positive"}" style="width:${Math.max(6, Math.abs(v) / mx * 70)}px;background:var(--${v > 0 ? "conf" : "fp"})"></span>`).join("")}</div>
+    <p class="note" style="margin:-4px 0 10px"><i class="dot conf" style="display:inline-block"></i> pushes towards planet &nbsp; <i class="dot fp" style="display:inline-block"></i> towards false positive</p>
+    <canvas class="plot" id="lc" width="600" height="200" aria-label="Schematic transit light curve"></canvas>
+    <p class="note">Schematic light curve drawn from the fitted depth and duration. A V shape means a grazing transit, typical of eclipsing binaries.</p>
+    <div class="kv"><div><span>Orbital period</span><b>${fmt(D.period[i], 2)} d</b></div><div><span>Radius</span><b>${fmt(D.prad[i], 2)} R⊕</b></div>
+      <div><span>Transit depth</span><b>${fmt(D.depth[i], 0)} ppm</b></div><div><span>Transit duration</span><b>${fmt(D.dur[i], 2)} h</b></div>
+      <div><span>Equilibrium temp.</span><b>${fmt(D.teq[i], 0)} K</b></div><div><span>Insolation</span><b>${fmt(D.insol[i], 1)} S⊕</b></div>
+      <div><span>Signal-to-noise</span><b>${fmt(D.snr[i], 1)}</b></div><div><span>Star</span><b>${fmt(D.teff[i], 0)} K · ${fmt(D.srad[i], 2)} R☉</b></div>
+      <div><span>Distance (estimate)</span><b>≈ ${fmt(D.dist[i], 0)} pc</b></div><div><span>Signals on this star</span><b>${sib.length}</b></div></div>
+    ${sib.length > 1 ? `<h2>Same star</h2><div id="sib">${sib.map(j => `<button class="rowbtn" data-i="${j}" ${j === i ? 'style="background:#121a2c"' : ""}><span><i class="dot ${CSS[D.d0[j]]}" style="display:inline-block;margin-right:6px"></i>${D.kname[j] || D.name[j]}</span><span class="num">${fmt(D.period[j], 1)} d · ${D.p[j].toFixed(2)}</span></button>`).join("")}</div>` : ""}
+    <p class="note">${D.d0[i] === 2 ? "Undecided in 2017: scored by the final model trained on every 2017 label." : "Labelled in 2017: this score comes from a model trained without this star (out-of-fold)."}</p>`;
+  $("#d-close").onclick = () => { if (tourI >= 0) tourEnd(); leaveSystem(); };
+  $("#d-orbit").onclick = () => focusPlanet(S.sel); $("#d-system").onclick = () => overview(); syncFocusUI();
+  const sb = $("#sib"); if (sb) sb.onclick = e => { const b = e.target.closest("button"); if (b) select(+b.dataset.i, true); };
+  detail.classList.add("on"); document.body.classList.add("picked"); detail.scrollTop = 0;
+}
+function drawLC(phase) { const c = $("#lc"); if (!c) return; const i = S.sel, x = c.getContext("2d"), W = c.width, H = c.height;
+  const b = D.impact[i] == null ? 0.3 : D.impact[i], k = D.prad[i] && D.srad[i] ? Math.min(0.9, D.prad[i] / D.srad[i] / 109.1) : 0.05,
+    t14 = Math.sqrt(Math.max(1e-4, (1 + k) ** 2 - b * b)), t23 = Math.sqrt(Math.max(0, (1 - k) ** 2 - b * b)), ing = Math.min(0.5, Math.max(0.04, (t14 - t23) / (2 * t14))), top = 46, bot = H - 50, x0 = W * 0.3, x1 = W * 0.7, w = x1 - x0;
+  const f = t => { const u = (t - x0) / w; if (u <= 0 || u >= 1) return top; const e = Math.min(u, 1 - u) / ing; return top + (bot - top) * Math.min(1, e); };
+  x.clearRect(0, 0, W, H); x.strokeStyle = "#1a2236"; x.lineWidth = 1; x.beginPath(); x.moveTo(0, top); x.lineTo(W, top); x.stroke();
+  x.strokeStyle = "#9ec5f4"; x.lineWidth = 4; x.lineJoin = "round"; x.beginPath(); for (let t = 0; t <= W; t += 4) t ? x.lineTo(t, f(t)) : x.moveTo(t, f(t)); x.stroke();
+  x.font = "20px IBM Plex Mono, monospace"; x.fillStyle = "#737c94"; x.fillText("star brightness", 10, 26);
+  x.fillStyle = "#aab2c8"; x.textAlign = "center"; x.fillText(`depth ${fmt(D.depth[i], 0)} ppm · ${fmt(D.dur[i], 1)} h`, W / 2, H - 14); x.textAlign = "left";
+  if (phase != null) { const t = W / 2 + phase * W * 0.5; x.fillStyle = "#ffe3a3"; x.beginPath(); x.arc(t, f(t), 8, 0, 7); x.fill(); } }
+
+/* ---------- planetary system view: built in place at the star, same scene, no cut ---------- */
+const SYS = 0.03, sysGroup = new THREE.Group(); sysGroup.scale.setScalar(SYS); sysGroup.visible = false; field.add(sysGroup);
+let bodies = [], focus = -1, sysR = 0.3, starW = new THREE.Vector3(); const losEnd = new THREE.Vector3(), tmpV = new THREE.Vector3();
+const orbitR = a => 2.4 + 3.0 * Math.log10(a / 0.01 + 1);
+function planetKind(j) { const R = D.prad[j] || 1.5, T = D.teq[j] || 600;
+  if (R < 1.7) return T > 1100 ? ["lava", "rocky world, molten surface"] : T < 190 ? ["ice", "rocky world, frozen"] : T <= 330 ? ["temperate", "rocky world, temperate"] : ["barren", "rocky world, hot and dry"];
+  if (R < 4.5) return ["neptune", T > 900 ? "hot sub-Neptune" : "sub-Neptune"];
+  return T > 1000 ? ["hotjup", "hot gas giant"] : ["giant", "gas giant"]; }
+const pal = (stops, t) => { t = clamp01(t) * (stops.length - 1); const k = Math.min(stops.length - 2, Math.floor(t)); return mix3(stops[k], stops[k + 1], t - k); };
+function planetSurface(j) { const [kind] = planetKind(j), s = 100 + j * 7, T = D.teq[j] || 600;
+  if (kind === "lava") return (x, y, z) => { const n = fbm(x * 3, y * 3, z * 3, s, 5), c = Math.pow(1 - Math.abs(2 * fbm(x * 4, y * 4, z * 4, s + 3, 5) - 1), 22) * clamp01((fbm(x * 1.5, y * 1.5, z * 1.5, s + 7, 3) - 0.3) * 3), rock = mix3([20, 15, 14], [58, 44, 40], n); return mix3(rock, [255, 140, 36], clamp01(c * 1.5)); };
+  if (kind === "ice") return (x, y, z) => { const n = fbm(x * 2.5, y * 2.5, z * 2.5, s, 5), cr = Math.pow(1 - Math.abs(2 * fbm(x * 6, y * 6, z * 6, s + 5, 4) - 1), 9); return mix3(mix3([96, 124, 160], [206, 218, 232], n), [52, 78, 118], cr * 0.7); };
+  if (kind === "barren") return (x, y, z) => { const n = fbm(x * 2.2, y * 2.2, z * 2.2, s, 6), m = fbm(x * 9, y * 9, z * 9, s + 9, 3); return mix3(pal([[92, 60, 44], [150, 104, 70], [198, 160, 118]], n * 1.25 - 0.1), [60, 44, 38], clamp01((m - 0.55) * 2)); };
+  if (kind === "temperate") return (x, y, z, lat) => { const h = fbm(x * 1.9 + 3, y * 1.9, z * 1.9, s, 6), al = Math.abs(lat), cap = clamp01((al - 1.12 + (fbm(x * 5, y * 5, z * 5, s + 4, 3) - 0.5) * 0.3) * 9);
+    let c; if (h < 0.5) c = mix3([8, 26, 70], [22, 84, 140], clamp01((h - 0.3) * 5));
+    else { const e = (h - 0.5) * 4, dry = clamp01(1.3 - al * 1.4) * fbm(x * 3, y * 3, z * 3, s + 8, 3); c = mix3(mix3([38, 84, 44], [128, 120, 70], clamp01(dry * 1.6)), [126, 112, 98], clamp01(e - 0.55)); }
+    return mix3(c, [238, 244, 250], cap); };
+  if (kind === "neptune") { const st = T < 400 ? [[30, 62, 140], [70, 128, 205], [150, 200, 238]] : T < 900 ? [[26, 96, 110], [72, 160, 168], [176, 224, 216]] : [[112, 78, 70], [182, 138, 110], [232, 204, 168]];
+    return (x, y, z) => { const w = fbm(x * 2, y * 2, z * 2, s, 4), v = 0.5 + 0.5 * Math.sin(y * 7 + (w - 0.5) * 2.2); return pal(st, v * 0.75 + fbm(x * 6, y * 14, z * 6, s + 2, 3) * 0.25); }; }
+  const st = kind === "hotjup" ? [[14, 20, 54], [34, 60, 132], [84, 128, 208], [40, 52, 110]] : T < 250 ? [[120, 92, 66], [196, 170, 132], [236, 224, 198], [168, 132, 96], [222, 200, 168]] : [[104, 66, 44], [190, 138, 88], [232, 206, 164], [150, 92, 58], [214, 176, 128]];
+  const storms = [0, 1, 2].map(k => [hash3(j, k, 1, 5) * 6.28, (hash3(j, k, 2, 5) - 0.5) * 1.3, 0.05 + hash3(j, k, 3, 5) * 0.09]);
+  return (x, y, z, lat) => { const lon = Math.atan2(z, x), w1 = fbm(x * 2.4, y * 6, z * 2.4, s, 5), w2 = fbm(x * 9, y * 20, z * 9, s + 6, 4);
+    let v = 0.5 + 0.5 * Math.sin(lat * 11 + (w1 - 0.5) * 3.2 + Math.sin(lat * 23) * 0.6); v = v * 0.72 + w2 * 0.28; let c = pal(st, v);
+    for (const [l0, b0, rr] of storms) { let dl = Math.abs(lon - (l0 - 3.14)); dl = Math.min(dl, 6.2832 - dl); const d2 = (dl * dl) / (rr * rr * 6) + ((lat - b0) * (lat - b0)) / (rr * rr); if (d2 < 1) c = mix3(c, mix3(st[1], [250, 240, 225], 0.35 + 0.4 * w2), (1 - d2) * 0.9); }
+    return c; }; }
+const ATMO = {lava: [1, 0.45, 0.2], ice: [0.7, 0.85, 1], barren: [0.95, 0.7, 0.5], temperate: [0.45, 0.7, 1], neptune: [0.5, 0.8, 1], giant: [1, 0.85, 0.65], hotjup: [0.4, 0.55, 1]};
+const atmoMat = c => new THREE.ShaderMaterial({uniforms: {uCol: {value: new THREE.Color(c[0], c[1], c[2])}},
+  vertexShader: "varying vec3 vN; varying vec3 vV; void main(){ vec4 mv=modelViewMatrix*vec4(position,1.0); vN=normalize(normalMatrix*normal); vV=normalize(-mv.xyz); gl_Position=projectionMatrix*mv; }",
+  fragmentShader: "uniform vec3 uCol; varying vec3 vN; varying vec3 vV; void main(){ float f=pow(1.0-max(dot(normalize(vN),normalize(vV)),0.0),2.2); gl_FragColor=vec4(uCol*f*1.25,f); }",
+  blending: THREE.AdditiveBlending, transparent: true, depthWrite: false});
+function cloudTex(j, w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; const x = c.getContext("2d"), im = x.createImageData(w, h), d = im.data;
+  for (let py = 0; py < h; py++) { const lat = (0.5 - (py + 0.5) / h) * Math.PI, cl = Math.cos(lat), sy = Math.sin(lat);
+    for (let px = 0; px < w; px++) { const lon = (px + 0.5) / w * 6.2831853, X = cl * Math.cos(lon), Z = cl * Math.sin(lon), sw = fbm(X * 2, sy * 2, Z * 2, 900 + j, 3) - 0.5;
+      const n = fbm(X * 3.4 + sw * 1.4, sy * 5 + sw, Z * 3.4 - sw * 1.4, 700 + j, 6), o = 4 * (py * w + px); d[o] = d[o + 1] = d[o + 2] = 255; d[o + 3] = 255 * clamp01((n - 0.5) * 4.2); } }
+  x.putImageData(im, 0, 0); return new THREE.CanvasTexture(c); }
+function buildSystem(i) {
+  while (sysGroup.children.length) { const o = sysGroup.children.pop(); if (o.geometry) o.geometry.dispose(); }
+  bodies = []; focus = -1;
+  const sib = byStar.get(D.kepid[i]), i0 = sib[0], rgb = starRGB(D.teff[i]), sc = new THREE.Color(rgb[0], rgb[1], rgb[2]), Rs = Math.min(1.7, Math.max(0.55, 0.95 + 0.45 * Math.log2(D.srad[i] || 1)));
+  starW.set(P[3 * i0], P[3 * i0 + 1], P[3 * i0 + 2]); sysGroup.position.copy(starW);
+  const xA = starW.clone().multiplyScalar(-1).normalize(), zA = new THREE.Vector3().crossVectors(xA, new THREE.Vector3(0, 1, 0)).normalize(), yA = new THREE.Vector3().crossVectors(zA, xA);
+  sysGroup.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xA, yA, zA));     // local +x points to Kepler: the orbits are seen edge-on from there
+  const sTex = sphereTex(256, 128, (x, y, z) => { const g = fbm(x * 9, y * 9, z * 9, 40 + i0, 4), sp = clamp01((fbm(x * 3.5, y * 3.5, z * 3.5, 60 + i0, 3) - 0.76) * 9), b = (0.74 + 0.30 * g) * (1 - 0.4 * sp); return [255 * clamp01(rgb[0] * b * 1.05), 255 * clamp01(rgb[1] * b), 255 * clamp01(rgb[2] * b)]; });
+  const star = new THREE.Mesh(new THREE.SphereGeometry(Rs, 64, 40), new THREE.MeshBasicMaterial({map: sTex})); sysGroup.add(star); star.userData.spin = 0.02;
+  [[4.2, 0.95], [9, 0.5], [22, 0.22]].forEach(([k, o]) => { const g = new THREE.Sprite(new THREE.SpriteMaterial({map: glowTex, color: sc, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: o})); g.scale.setScalar(Rs * k); sysGroup.add(g); });
+  sysGroup.add(new THREE.PointLight(sc.clone().lerp(new THREE.Color(1, 1, 1), 0.5), 1.25, 0, 0)); sysGroup.add(new THREE.AmbientLight(0x2a3450, 1.0));
+  const L = D.srad[i] && D.teff[i] ? D.srad[i] ** 2 * (D.teff[i] / 5772) ** 4 : null;
+  if (L) { const hz = new THREE.Mesh(new THREE.RingGeometry(orbitR(Math.sqrt(L / 1.107)), orbitR(Math.sqrt(L / 0.356)), 128), new THREE.MeshBasicMaterial({color: 0x1baf7a, transparent: true, opacity: 0.10, side: THREE.DoubleSide, depthWrite: false})); hz.rotation.x = -Math.PI / 2; sysGroup.add(hz); }
+  let maxR = 4; const pmin = Math.min(...sib.map(j => D.period[j] || 1));
+  sib.forEach((j, k) => { const a = D.sma[j] || Math.pow((D.period[j] || 10) / 365.25, 2 / 3), r = Math.max(Rs * 1.6, orbitR(a)) + k * 0.02; maxR = Math.max(maxR, r);
+    const cls = CSS[D.d0[j]], c = new THREE.Color(...RGB[cls]), pts = []; for (let q = 0; q <= 200; q++) pts.push(new THREE.Vector3(Math.cos(q / 200 * 6.2832) * r, 0, Math.sin(q / 200 * 6.2832) * r));
+    const g = new THREE.BufferGeometry().setFromPoints(pts), ghost = D.d0[j] === 0;
+    const line = new THREE.Line(g, ghost ? new THREE.LineDashedMaterial({color: c, dashSize: 0.25, gapSize: 0.2, transparent: true, opacity: 0.55}) : new THREE.LineBasicMaterial({color: c, transparent: true, opacity: 0.6}));
+    if (ghost) line.computeLineDistances(); sysGroup.add(line);
+    const pr = Math.min(0.85, Math.max(0.13, 0.12 + 0.11 * Math.log2(1 + (D.prad[j] || 1)))), holder = new THREE.Group(); let mesh, clouds = null;
+    if (ghost) mesh = new THREE.Mesh(new THREE.SphereGeometry(pr, 20, 12), new THREE.MeshBasicMaterial({color: c, wireframe: true, transparent: true, opacity: 0.5}));
+    else { const [kind] = planetKind(j), tex = sphereTex(256, 128, planetSurface(j));
+      mesh = new THREE.Mesh(new THREE.SphereGeometry(pr, 72, 48), new THREE.MeshStandardMaterial({map: tex, roughness: kind === "temperate" ? 0.7 : 0.95, metalness: 0, emissiveMap: kind === "lava" ? tex : null, emissive: kind === "lava" ? 0xffffff : kind === "hotjup" ? 0x0a1030 : 0x000000, emissiveIntensity: kind === "lava" ? 0.9 : 1}));
+      mesh.rotation.z = (hash3(j, 1, 1, 9) - 0.5) * 0.7;
+      if (kind === "temperate") { clouds = new THREE.Mesh(new THREE.SphereGeometry(pr * 1.012, 64, 40), new THREE.MeshStandardMaterial({map: cloudTex(j, 256, 128), transparent: true, roughness: 1, depthWrite: false})); holder.add(clouds); }
+      holder.add(new THREE.Mesh(new THREE.SphereGeometry(pr * (kind === "lava" || kind === "barren" || kind === "ice" ? 1.035 : 1.07), 48, 32), atmoMat(ATMO[kind]))); }
+    holder.add(mesh); sysGroup.add(holder);
+    bodies.push({j, r, pr, holder, mesh, clouds, ghost, hi: false, w: 6.2832 / (9 * Math.sqrt((D.period[j] || 1) / pmin)), ph: 2.2 + (j * 2.399) % 3.4}); });
+  { const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(maxR + 1.6, 0, 0)]), l = new THREE.Line(g, new THREE.LineDashedMaterial({color: 0x737c94, dashSize: 0.18, gapSize: 0.18})); l.computeLineDistances(); sysGroup.add(l); losEnd.set(maxR + 1.6, 0, 0); }
+  sysR = maxR * SYS; sysGroup.visible = true;
+}
+function upgrade(b) { if (b.hi || b.ghost) return; b.hi = true; const j = b.j;      // full-resolution surface only for the planet being visited
+  setTimeout(() => { if (!bodies.includes(b)) return; const [kind] = planetKind(j), t = sphereTex(1024, 512, planetSurface(j)); t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    b.mesh.material.map = t; if (kind === "lava") b.mesh.material.emissiveMap = t; b.mesh.material.needsUpdate = true;
+    if (b.clouds) { b.clouds.material.map = cloudTex(j, 1024, 512); b.clouds.material.needsUpdate = true; } }, 60); }
+function overview() { focus = -1; follow = 0.10; goal.t.copy(starW); goal.r = sysR * (innerWidth > 820 ? 2.7 : 4.6); syncFocusUI(); }
+function focusPlanet(j) { const b = bodies.find(q => q.j === j); if (!b) return; if (S.sel !== j) { S.sel = j; renderDetail(j); }
+  focus = j; follow = 0.22; goal.r = b.pr * SYS * (innerWidth > 820 ? 4.4 : 6.5);
+  { sysGroup.updateMatrixWorld(true); const pw = sysGroup.localToWorld(new THREE.Vector3(Math.cos(b.ph) * b.r, 0, Math.sin(b.ph) * b.r)), sd = starW.clone().sub(pw).normalize(), up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3().crossVectors(sd, up).normalize();
+    const d = sd.multiplyScalar(0.62).addScaledVector(side, 0.72).addScaledVector(up, 0.3).normalize(); let th = Math.atan2(d.x, d.z); while (th - rig.th > Math.PI) th -= 6.2832; while (th - rig.th < -Math.PI) th += 6.2832; goal.th = th; goal.ph = Math.acos(d.y); } upgrade(b); idleAt = performance.now(); syncFocusUI(); }
+function syncFocusUI() { const a = $("#d-orbit"), b = $("#d-system"); if (a) a.setAttribute("aria-pressed", focus >= 0); if (b) b.setAttribute("aria-pressed", focus < 0); }
+function pickPlanet(x, y, tol) { let best = -1, bd = tol * tol; for (const b of bodies) { b.mesh.getWorldPosition(tmpV).project(camera); if (tmpV.z > 1) continue;
+    const sx = (tmpV.x * 0.5 + 0.5) * innerWidth, sy = (1 - (tmpV.y * 0.5 + 0.5)) * innerHeight, pxr = b.pr * SYS / Math.max(1e-6, camera.position.distanceTo(b.mesh.getWorldPosition(v3))) * innerHeight / 0.93, d = Math.max(0, Math.hypot(sx - x, sy - y) - pxr);
+    if (d * d < bd) { bd = d * d; best = b.j; } } return best; }
+function select(i, thenFocus) {
+  const same = S.view === "sys" && S.sel >= 0 && D.kepid[S.sel] === D.kepid[i];
+  S.sel = i; tip.style.display = "none"; hideCaption(); idleAt = performance.now();
+  if (!same) { buildSystem(i); S.view = "sys"; document.body.classList.add("sys"); keplerLights.forEach(l => l.visible = false); kepler.visible = false; goal.th += 0.9; goal.ph = 1.12; overview(); paint(); }
+  renderDetail(i); marker.visible = false;
+  if (thenFocus || same) focusPlanet(i);
+}
+function leaveSystem() {
+  const was = S.view === "sys"; S.sel = -1; focus = -1; follow = 0.10; detail.classList.remove("on"); document.body.classList.remove("picked", "sys"); $("#lbl-sel").style.display = "none"; $("#lbl-los").style.display = "none";
+  if (was) { S.view = "field"; goal.r = 30; sysGroup.visible = false; keplerLights.forEach(l => l.visible = true); kepler.visible = true; paint(); }
+}
+$("#back").onclick = () => { if (tourI >= 0) tourEnd(); leaveSystem(); };
+addEventListener("keydown", e => { if (e.key === "Escape") { if (tourI >= 0) tourEnd(); leaveSystem(); } });
+
+/* ---------- guided tour ---------- */
+let tourI = -1, tourT = 0;
+const kIdx = n => D.kname.indexOf(n);
+const TOUR = (() => {
+  const real = kIdx("Kepler-186 f") >= 0 ? kIdx("Kepler-186 f") : labelled.find(i => D.d0[i] === 1 && D.p[i] > 0.9);
+  let fake = -1, fs = -1; for (const i of labelled) if (D.d0[i] === 0 && D.d1[i] === 0 && D.p[i] < 0.01 && D.count[i] === 1 && D.prad[i] > 6 && D.prad[i] < 40 && D.snr[i] > fs && D.dist[i] < 1500) { fs = D.snr[i]; fake = i; }
+  const open = candRank.find(i => D.d1[i] === 2), t100 = [0, 0, 0]; candRank.slice(0, 100).forEach(i => t100[D.d1[i]]++);
+  let tp = 0, fa = 0; for (const i of labelled) if (D.p[i] >= D.thr99) D.d0[i] === 1 ? tp++ : fa++;
+  const why = i => featLabel(D.features[D.top[3 * i][0]]);
+  const sky = (cb, v) => { leaveSystem(); setMode("sky"); S.colorBy = cb; renderCtl(); paint(); setView(v); };
+  return [
+    {t: "From 2009 to 2013, Kepler stared at one patch of sky. Each light is a star where it saw a periodic dip in brightness. Colours are the stars' real temperatures.", run: () => sky("natural", "tele")},
+    {t: `Seen from the side, the patch becomes a deep cone of ${fmt(byStar.size)} stars. The 2017 catalogue lists ${fmt(D.d0.filter(v => v === 1).length)} confirmed planets, ${fmt(D.d0.filter(v => v === 0).length)} false positives and ${fmt(cands.length)} undecided signals.`, run: () => sky("t0", "3d")},
+    {t: `A real one: ${D.kname[real] || D.name[real]}, ${fmt(D.prad[real], 1)} Earth radii, in the green habitable band. From Kepler its orbit is edge-on, so it dims the star once per orbit. Model score ${D.p[real].toFixed(2)}.`, run: () => { setMode("sky"); select(real); tourT = setTimeout(() => focusPlanet(real), 2600); }},
+    {t: `An impostor: ${D.name[fake]}. The dip is real, the planet is not, so it is drawn as a ghost. Model score ${D.p[fake].toFixed(3)}; main clue: ${why(fake)}.`, run: () => { setMode("sky"); select(fake); tourT = setTimeout(() => focusPlanet(fake), 2600); }},
+    {t: `Decision lab. At the threshold set for 99 % precision, the model announces ${fmt(tp + fa)} planets and is wrong ${fa} times. Orange lights are those false alarms, yellow ones are missed planets.`, run: () => { leaveSystem(); S.thr = D.thr99; setMode("lab"); setView("3d"); }},
+    {t: `Time machine. These are the ${fmt(cands.length)} signals nobody had decided in 2017. Brightness is the model's bet, made with 2017 knowledge only.`, run: () => { leaveSystem(); S.era = 0; setMode("time"); setView("3d"); }},
+    {t: `What NASA decided since. Of the 100 signals the model trusted most: ${t100[1]} confirmed, ${t100[2]} still open, ${t100[0]} rejected.`, run: () => { leaveSystem(); S.era = 1; setMode("time"); }},
+    {t: `Still undecided today: ${D.name[open]}, ${fmt(D.prad[open], 1)} Earth radii, model score ${D.p[open].toFixed(3)}. The model's suggestion for where to point a telescope next.`, run: () => { setMode("sky"); select(open); tourT = setTimeout(() => focusPlanet(open), 2600); }},
+  ]; })();
+function tourGo(k) { clearTimeout(tourT); if (k < 0) k = 0; if (k >= TOUR.length) { tourEnd(); return; } tourI = k; document.body.classList.add("tour"); hideCaption();
+  $("#tour-t").textContent = TOUR[k].t; $("#tour-n").textContent = `${k + 1} / ${TOUR.length}`; $("#tour-prev").disabled = k === 0; $("#tour-next").textContent = k === TOUR.length - 1 ? "Finish" : "Next →"; TOUR[k].run(); }
+function tourEnd() { clearTimeout(tourT); tourI = -1; document.body.classList.remove("tour"); }
+$("#tour-btn").onclick = () => tourGo(0); $("#tour-next").onclick = () => tourGo(tourI + 1); $("#tour-prev").onclick = () => tourGo(tourI - 1); $("#tour-x").onclick = () => { tourEnd(); };
+addEventListener("keydown", e => { if (tourI < 0 || e.target.tagName === "INPUT") return; if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); tourGo(tourI + 1); } if (e.key === "ArrowLeft") tourGo(tourI - 1); }, true);
+
+/* ---------- modes, routing, loop ---------- */
+function setMode(m, fromHash) { if (!["sky", "lab", "time"].includes(m)) m = "sky"; S.mode = m;
+  document.querySelectorAll("nav button[data-mode]").forEach(b => b.setAttribute("aria-selected", b.dataset.mode === m));
+  if (S.view === "sys" && tourI < 0) leaveSystem(); renderCtl(); paint(); if (!fromHash) { try { history.replaceState(null, "", "#" + m); } catch (e) { location.hash = m; } } }
+document.querySelector("nav").onclick = e => { const b = e.target.closest("button[data-mode]"); if (b) { if (tourI >= 0) tourEnd(); leaveSystem(); setMode(b.dataset.mode); } };
+addEventListener("hashchange", () => setMode(location.hash.slice(1), true));
+$("#v-tele").onclick = () => setView("tele"); $("#v-3d").onclick = () => setView("3d");
+let capGone = false; function hideCaption() { if (capGone) return; capGone = true; const c = $("#caption"); c.style.opacity = 0; setTimeout(() => c.style.display = "none", 700); }
+let offKey = "";
+function setOffset() { const w = innerWidth, h = innerHeight, wide = w > 820, key = S.view + wide + w + h + (S.sel >= 0) + (tourI >= 0);
+  if (key === offKey) return; offKey = key;
+  if (wide) camera.setViewOffset(w, h, S.view === "sys" ? 170 : -150, 0, w, h); else camera.setViewOffset(w, h, 0, Math.round(h * (S.sel >= 0 ? (tourI >= 0 ? 0.08 : 0.24) : 0.15)), w, h); }
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; offKey = ""; setOffset(); camera.updateProjectionMatrix();
+  starMat.uniforms.uScale.value = h * renderer.getPixelRatio() / (2 * Math.tan(25 * RAD)); starMat.uniforms.uMin.value = 2 * renderer.getPixelRatio(); }
+addEventListener("resize", resize); resize();
+const origin = new THREE.Vector3(0, 0.8, 1.7); let t0 = performance.now(), slow = 0, frames = 0, lite = false;
+function frame(now) {
+  const raw = (now - t0) / 1000, dt = Math.min(0.05, raw); t0 = now; setOffset(); fly(dt);
+  if (!lite && now > 5000 && frames++ < 240) { if (raw > 0.05) slow++; if (frames === 240 && slow > 120) { lite = true; renderer.setPixelRatio(1); starMat.uniforms.uSpk.value = 0; resize(); } }
+  if (!reduce && !ptr.size && now - idleAt > 4500) goal.th += dt * (S.view === "sys" ? (focus >= 0 ? 0.05 : 0.035) : rig.r > 30 ? 0.012 : 0);
+  const dpr = renderer.getPixelRatio();
+  if (S.view === "field") {
+    marker.scale.setScalar(rig.r * 0.045); starMat.uniforms.uMax.value = dpr * (rig.r > 23.5 && rig.r < 24.5 && Math.abs(rig.th) < 0.05 ? 5 : Math.min(44, Math.max(10, 320 / rig.r)));
+    if (rig.r > 30) screenOf(origin, $("#lbl-kepler")); else $("#lbl-kepler").style.display = "none";
+  } else {
+    $("#lbl-kepler").style.display = "none"; starMat.uniforms.uMax.value = dpr * 7; let ph = null; const sp = focus >= 0 ? 0.22 : 1;
+    sysGroup.children[0].rotation.y += dt * 0.02;
+    for (const b of bodies) { b.ph = (b.ph + b.w * dt * sp) % 6.2832; b.holder.position.set(Math.cos(b.ph) * b.r, 0, Math.sin(b.ph) * b.r); b.mesh.rotation.y += dt * (b.ghost ? 0.4 : 0.07); if (b.clouds) b.clouds.rotation.y += dt * 0.095;
+      if (b.j === S.sel) { b.mesh.getWorldPosition(tmpV); if (focus === b.j) goal.t.copy(tmpV);
+        if (focus < 0) { $("#lbl-sel").textContent = D.kname[b.j] || D.name[b.j]; screenOf(tmpV, $("#lbl-sel")); } else $("#lbl-sel").style.display = "none";
+        const a = b.ph > Math.PI ? b.ph - 6.2832 : b.ph; if (Math.abs(a) < 0.9) ph = a / 0.9; } }
+    if (focus < 0) { tmpV.copy(losEnd); sysGroup.localToWorld(tmpV); screenOf(tmpV, $("#lbl-los")); } else $("#lbl-los").style.display = "none";
+    drawLC(ph);
+  }
+  applyRig(); renderer.render(field, camera);
+  requestAnimationFrame(frame);
+}
+setMode(location.hash.slice(1) || "sky", true);
+if (reduce) { setView("3d"); Object.assign(rig, {r: 62, th: 1.02, ph: 1.2}); rig.t.set(0, 0, -26); hideCaption(); }
+else setTimeout(() => { if (!capGone && S.sel < 0 && tourI < 0) { setView("3d"); setTimeout(hideCaption, 2600); } }, 2600);
+window.__app = {S, select, setMode, setView, leaveSystem, focusPlanet, tourGo, D, rig};
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
